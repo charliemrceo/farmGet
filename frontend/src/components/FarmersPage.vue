@@ -3,5 +3,5 @@
 
 </script>
 <template>
-    <h1>PaymentPage</h1>
+    <h1>FarmersPage</h1>
 </template>

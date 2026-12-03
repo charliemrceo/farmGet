@@ -1,15 +1,10 @@
-<script setup>
-import { ref, reactive, computed } from 'vue'
 
-/* ---------- Sample data (replace with your API later) ---------- */
-const farmers = ref([
-  { id: 1, name: 'Wanjiru Kamau', location: 'Ol Kalou', crop: 'Potatoes', variety: 'Shangi', quantity: 1200, unit: 'kg', phone: '+254 712 345 678', lat: -0.2738, lng: 36.3787 },
-  { id: 2, name: 'Peter Mwangi', location: 'Nyahururu', crop: 'Cabbages', variety: 'Gloria F1', quantity: 800, unit: 'kg', phone: '+254 722 456 789', lat: 0.0383, lng: 36.3629 },
-  { id: 3, name: 'Grace Achieng', location: 'Kisumu', crop: 'Maize', variety: 'H614', quantity: 50, unit: 'bags', phone: '+254 733 567 890', lat: -0.0917, lng: 34.768 },
-  { id: 4, name: 'Joseph Kiprop', location: 'Eldoret', crop: 'Maize', variety: 'DK 8031', quantity: 120, unit: 'bags', phone: '+254 700 678 901', lat: 0.5143, lng: 35.2698 },
-  { id: 5, name: 'Lucy Njeri', location: 'Naivasha', crop: 'Carrots', variety: 'Kuroda', quantity: 450, unit: 'kg', phone: '+254 711 789 012', lat: -0.7172, lng: 36.431 },
-  { id: 6, name: 'Hassan Omar', location: 'Meru', crop: 'Tomatoes', variety: 'Anna F1', quantity: 300, unit: 'kg', phone: '+254 745 890 123', lat: 0.0463, lng: 37.6559 },
-])
+<script setup>
+import { ref, reactive, computed, onMounted } from 'vue'
+import { get, post } from '@/services/api'
+
+const farmers = ref([])
+const loading = ref(false)
 
 /* ---------- Crop look-and-feel ---------- */
 const cropStyles = {
@@ -25,95 +20,92 @@ const styleFor = (crop) =>
 /* ---------- Search ---------- */
 const cropQuery = ref('')
 const areaQuery = ref('')
-const myCoords = ref(null)
-const locating = ref(false)
-
-const distanceKm = (a, b) => {
-  const rad = (d) => (d * Math.PI) / 180
-  const dLat = rad(b.lat - a.lat)
-  const dLng = rad(b.lng - a.lng)
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2
-  return 6371 * 2 * Math.asin(Math.sqrt(h))
-}
 
 const results = computed(() => {
   const crop = cropQuery.value.trim().toLowerCase()
   const area = areaQuery.value.trim().toLowerCase()
 
-  let list = farmers.value
+  return farmers.value
     .filter((f) => !crop || f.crop.toLowerCase().includes(crop) || f.variety.toLowerCase().includes(crop))
     .filter((f) => !area || f.location.toLowerCase().includes(area))
-    .map((f) => ({
-      ...f,
-      distance: myCoords.value && f.lat != null ? distanceKm(myCoords.value, f) : null,
-    }))
-
-  if (myCoords.value) {
-    list = list.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))
-  }
-  return list
 })
-
-const useMyLocation = () => {
-  if (!navigator.geolocation) {
-    notify('Your browser does not support location. Type your area instead.', 'warning')
-    return
-  }
-  locating.value = true
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      myCoords.value = { lat: pos.coords.latitude, lng: pos.coords.longitude }
-      locating.value = false
-    },
-    () => {
-      locating.value = false
-      notify('We could not get your location. Type your area instead.', 'warning')
-    },
-    { timeout: 10000 }
-  )
-}
-const clearLocation = () => (myCoords.value = null)
 
 /* ---------- Add a farmer ---------- */
 const dialog = ref(false)
 const formRef = ref(null)
+const saving = ref(false)
 const units = ['kg', 'bags', 'tonnes', 'crates']
 const emptyForm = () => ({
-  name: '', location: '', crop: '', variety: '', quantity: null, unit: 'kg', phone: '', lat: null, lng: null,
+  name: '', location: '', variety: '', quantity: null, unit: 'kg', phone: '',
 })
 const form = reactive(emptyForm())
 
 const required = (v) => (v !== null && v !== '' && v !== undefined) || 'This field is required'
 const positive = (v) => Number(v) > 0 || 'Enter a quantity greater than 0'
-const phoneRule = (v) => /^[+\d][\d\s-]{8,}$/.test(v || '') || 'Enter a valid phone number'
-
-const pinFarm = () => {
-  if (!navigator.geolocation) return notify('Your browser does not support location.', 'warning')
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      form.lat = pos.coords.latitude
-      form.lng = pos.coords.longitude
-    },
-    () => notify('We could not get your location.', 'warning'),
-    { timeout: 10000 }
-  )
-}
+const phoneRule = (v) => /^\d{1,10}$/.test(v || '') || 'Enter a phone number with up to 10 digits'
 
 const submit = async () => {
   const { valid } = await formRef.value.validate()
   if (!valid) return
-  farmers.value.unshift({ id: Date.now(), ...form, quantity: Number(form.quantity) })
-  notify(`${form.name} is now listed as a farmer.`, 'success')
-  Object.assign(form, emptyForm())
-  formRef.value.resetValidation()
-  dialog.value = false
+  saving.value = true
+  try {
+    const response = await post('/farmers', {
+      name: form.name,
+      variety: form.variety,
+      unit: form.unit,
+      phone: form.phone,
+      location: form.location,
+      quantity: Number(form.quantity),
+    })
+    if (response?.farmer) {
+      farmers.value.unshift(normalizeFarmer(response.farmer))
+    } else {
+      const refreshed = await get('/farmers')
+      if (!Array.isArray(refreshed?.farmers)) {
+        throw new Error('The server returned an invalid farmers response.')
+      }
+      farmers.value = refreshed.farmers.map(normalizeFarmer)
+    }
+    notify(`${form.name} is now listed as a farmer.`, 'success')
+    Object.assign(form, emptyForm())
+    formRef.value.resetValidation()
+    dialog.value = false
+  } catch (error) {
+    notify(error.message, 'error')
+  } finally {
+    saving.value = false
+  }
 }
 
 /* ---------- Snackbar ---------- */
 const snack = reactive({ show: false, text: '', color: 'success' })
 const notify = (text, color = 'success') => Object.assign(snack, { show: true, text, color })
+
+const normalizeFarmer = (farmer) => ({
+  ...farmer,
+  crop: farmer.variety || 'Produce',
+  variety: farmer.variety || 'Not specified',
+  location: farmer.location || 'Location not provided',
+  quantity: Number(farmer.quantity ?? 0),
+  unit: farmer.unit || '',
+})
+
+const loadFarmers = async () => {
+  loading.value = true
+  try {
+    const response = await get('/farmers')
+    if (!Array.isArray(response?.farmers)) {
+      throw new Error('The server returned an invalid farmers response.')
+    }
+    farmers.value = response.farmers.map(normalizeFarmer)
+  } catch (error) {
+    notify(error.message, 'error')
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(loadFarmers)
 
 const initials = (name) => name.split(' ').map((p) => p[0]).slice(0, 2).join('')
 </script>
@@ -144,7 +136,7 @@ const initials = (name) => name.split(' ').map((p) => p[0]).slice(0, 2).join('')
 
           <v-sheet class="search-bar pa-3" rounded="lg" elevation="6">
             <v-row dense align="center">
-              <v-col cols="12" md="5">
+              <v-col cols="12" md="6">
                 <v-text-field
                   v-model="cropQuery"
                   label="Crop or variety"
@@ -156,7 +148,7 @@ const initials = (name) => name.split(' ').map((p) => p[0]).slice(0, 2).join('')
                   clearable
                 />
               </v-col>
-              <v-col cols="12" md="4">
+              <v-col cols="12" md="6">
                 <v-text-field
                   v-model="areaQuery"
                   label="Area"
@@ -167,33 +159,6 @@ const initials = (name) => name.split(' ').map((p) => p[0]).slice(0, 2).join('')
                   hide-details
                   clearable
                 />
-              </v-col>
-              <v-col cols="12" md="3">
-                <v-btn
-                  v-if="!myCoords"
-                  block
-                  size="large"
-                  color="#1F5D3A"
-                  variant="flat"
-                  class="text-none"
-                  prepend-icon="mdi-crosshairs-gps"
-                  :loading="locating"
-                  @click="useMyLocation"
-                >
-                  Near me
-                </v-btn>
-                <v-btn
-                  v-else
-                  block
-                  size="large"
-                  color="#1F5D3A"
-                  variant="tonal"
-                  class="text-none"
-                  prepend-icon="mdi-close"
-                  @click="clearLocation"
-                >
-                  Nearest first
-                </v-btn>
               </v-col>
             </v-row>
           </v-sheet>
@@ -208,27 +173,16 @@ const initials = (name) => name.split(' ').map((p) => p[0]).slice(0, 2).join('')
           </h2>
           <v-chip size="small" variant="tonal" color="#1F5D3A">{{ results.length }}</v-chip>
           <v-spacer />
-          <span v-if="myCoords" class="text-body-2 text-medium-emphasis">
-            <v-icon icon="mdi-sort-ascending" size="18" /> Sorted by distance from you
-          </span>
         </div>
 
-        <v-row v-if="results.length">
+        <v-progress-linear v-if="loading" indeterminate color="#1F5D3A" class="mb-5" />
+        <v-row v-else-if="results.length">
           <v-col v-for="f in results" :key="f.id" cols="12" sm="6" lg="4">
             <v-card class="farmer-card" rounded="lg" variant="outlined">
               <div class="crop-band" :style="{ background: styleFor(f.crop).color }">
                 <v-icon :icon="styleFor(f.crop).icon" size="22" color="white" />
                 <span class="ml-2">{{ f.crop }}</span>
                 <v-spacer />
-                <v-chip
-                  v-if="f.distance !== null"
-                  size="x-small"
-                  color="white"
-                  variant="flat"
-                  prepend-icon="mdi-map-marker-distance"
-                >
-                  {{ f.distance < 10 ? f.distance.toFixed(1) : Math.round(f.distance) }} km
-                </v-chip>
               </div>
 
               <v-card-item class="pt-4">
@@ -250,38 +204,22 @@ const initials = (name) => name.split(' ').map((p) => p[0]).slice(0, 2).join('')
                     <dd>{{ f.crop }}</dd>
                   </div>
                   <div>
-                    <dt><v-icon icon="mdi-tag-outline" size="16" /> Variety</dt>
-                    <dd>{{ f.variety }}</dd>
-                  </div>
-                  <div>
                     <dt><v-icon icon="mdi-scale-balance" size="16" /> Quantity</dt>
                     <dd>{{ f.quantity.toLocaleString() }} {{ f.unit }}</dd>
                   </div>
-                  <div>
-                    <dt><v-icon icon="mdi-phone" size="16" /> Phone</dt>
-                    <dd>{{ f.phone }}</dd>
-                  </div>
+
                 </dl>
               </v-card-text>
 
               <v-card-actions class="px-4 pb-4">
-                <v-btn
-                  block
-                  variant="flat"
-                  color="#1F5D3A"
-                  class="text-none"
-                  prepend-icon="mdi-phone"
-                  :href="`tel:${f.phone.replace(/\s/g, '')}`"
-                >
-                  Call {{ f.name.split(' ')[0] }}
-                </v-btn>
+
               </v-card-actions>
             </v-card>
           </v-col>
         </v-row>
 
         <!-- Empty state -->
-        <v-sheet v-else class="text-center pa-10" rounded="lg" border>
+        <v-sheet v-else-if="!loading" class="text-center pa-10" rounded="lg" border>
           <v-icon icon="mdi-sprout-outline" size="48" color="#4C7A3C" />
           <h3 class="mt-3">No farmers listed for that search yet</h3>
           <p class="text-medium-emphasis mb-4">Try another crop or area, or list your own harvest.</p>
@@ -312,23 +250,9 @@ const initials = (name) => name.split(' ').map((p) => p[0]).slice(0, 2).join('')
               prepend-inner-icon="mdi-map-marker"
               :rules="[required]"
             />
-            <v-btn
-              size="small"
-              variant="tonal"
-              color="#1F5D3A"
-              class="text-none mb-5"
-              :prepend-icon="form.lat ? 'mdi-check' : 'mdi-crosshairs-gps'"
-              @click="pinFarm"
-            >
-              {{ form.lat ? 'Farm location pinned' : 'Pin my farm on the map (helps buyers find you)' }}
-            </v-btn>
-
             <v-row dense>
-              <v-col cols="12" sm="6">
-                <v-text-field v-model="form.crop" label="Crop" prepend-inner-icon="mdi-sprout" :rules="[required]" />
-              </v-col>
-              <v-col cols="12" sm="6">
-                <v-text-field v-model="form.variety" label="Variety of the crop" prepend-inner-icon="mdi-tag-outline" :rules="[required]" />
+              <v-col cols="12">
+                <v-text-field v-model="form.variety" label="Crop or variety" prepend-inner-icon="mdi-tag-outline" :rules="[required]" />
               </v-col>
               <v-col cols="7">
                 <v-text-field
@@ -350,7 +274,7 @@ const initials = (name) => name.split(' ').map((p) => p[0]).slice(0, 2).join('')
         <v-card-actions class="px-6 pb-5">
           <v-spacer />
           <v-btn variant="text" class="text-none" @click="dialog = false">Cancel</v-btn>
-          <v-btn color="#1F5D3A" variant="flat" class="text-none" prepend-icon="mdi-check" @click="submit">
+          <v-btn color="#1F5D3A" variant="flat" class="text-none" prepend-icon="mdi-check" :loading="saving" @click="submit">
             Add me to the market
           </v-btn>
         </v-card-actions>

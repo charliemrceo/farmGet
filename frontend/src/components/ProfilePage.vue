@@ -1,17 +1,24 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { get } from '@/services/api'
 
-// Replace with data from your API / store
-const profile = {
-  firstName: 'Jane',
-  lastName: 'Wanjiku',
-  phone: '+254 700 000 000',
-  location: 'Nakuru, Kenya',
-  crop: 'Tomatoes',
-}
+const profile = ref(null)
+const loading = ref(true)
+const errorMessage = ref('')
 
-const fullName = computed(() => `${profile.firstName} ${profile.lastName}`)
-const initial = computed(() => profile.firstName.charAt(0).toUpperCase())
+const fullName = computed(() => profile.value?.name || 'FarmGet user')
+const initial = computed(() => fullName.value.charAt(0).toUpperCase())
+
+onMounted(async () => {
+  try {
+    const response = await get('/user')
+    profile.value = response.user ?? response
+  } catch (error) {
+    errorMessage.value = error.message
+  } finally {
+    loading.value = false
+  }
+})
 </script>
 
 <template>
@@ -27,14 +34,25 @@ const initial = computed(() => profile.firstName.charAt(0).toUpperCase())
 
       <v-card-text class="text-center pt-4">
         <h1 class="profile-name">{{ fullName }}</h1>
-        <v-chip class="mt-2" color="secondary" variant="flat" prepend-icon="mdi-sprout">
-          {{ profile.crop }} farmer
+        <v-chip
+          v-if="profile?.role?.name"
+          class="mt-2"
+          color="secondary"
+          variant="flat"
+          prepend-icon="mdi-sprout"
+        >
+          {{ profile.role.name }}
         </v-chip>
       </v-card-text>
 
       <v-divider />
 
-      <v-list lines="two" class="py-2">
+      <v-alert v-if="errorMessage" type="error" variant="tonal" class="ma-4">
+        {{ errorMessage }}
+      </v-alert>
+      <v-progress-linear v-else-if="loading" indeterminate color="primary" />
+
+      <v-list v-else-if="profile" lines="two" class="py-2">
         <v-list-item>
           <template #prepend>
             <v-avatar color="surface-variant" variant="tonal" size="44">
@@ -42,7 +60,9 @@ const initial = computed(() => profile.firstName.charAt(0).toUpperCase())
             </v-avatar>
           </template>
           <v-list-item-subtitle>Phone</v-list-item-subtitle>
-          <v-list-item-title class="font-weight-bold">{{ profile.phone }}</v-list-item-title>
+          <v-list-item-title class="font-weight-bold">
+            {{ profile.phone || 'Not provided' }}
+          </v-list-item-title>
         </v-list-item>
 
         <v-list-item>
@@ -52,25 +72,11 @@ const initial = computed(() => profile.firstName.charAt(0).toUpperCase())
             </v-avatar>
           </template>
           <v-list-item-subtitle>Location</v-list-item-subtitle>
-          <v-list-item-title class="font-weight-bold">{{ profile.location }}</v-list-item-title>
-        </v-list-item>
-
-        <v-list-item>
-          <template #prepend>
-            <v-avatar color="surface-variant" variant="tonal" size="44">
-              <v-icon icon="mdi-corn" />
-            </v-avatar>
-          </template>
-          <v-list-item-subtitle>Main crop</v-list-item-subtitle>
-          <v-list-item-title class="font-weight-bold">{{ profile.crop }}</v-list-item-title>
+          <v-list-item-title class="font-weight-bold">
+            {{ profile.location || 'Not provided' }}
+          </v-list-item-title>
         </v-list-item>
       </v-list>
-
-      <v-card-actions class="pa-4">
-        <v-btn block size="large" color="primary" variant="flat" prepend-icon="mdi-chat-outline">
-          Chat with {{ profile.firstName }}
-        </v-btn>
-      </v-card-actions>
     </v-card>
   </v-container>
 </template>

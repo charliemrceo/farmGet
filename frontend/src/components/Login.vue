@@ -1,30 +1,28 @@
 <script setup>
-import {ref} from 'vue'
-import {useAuth} from '../services/auth'
-import {useRouter} from "vue-router"
+import { ref } from 'vue'
+import { useAuth } from '../services/auth'
+import { useRouter } from 'vue-router'
 
-const router = useRouter();
-const {login} = useAuth()
+const router = useRouter()
+const { login } = useAuth()
 
-//data models
-const email= ref(null)
-const password =ref(null) //model
+const phone = ref('')
+const password = ref('')
 const showPassword = ref(false)
-const rules = {
-    required: value => !!value || 'Required',
-    min: v => v.length >= 8 || 'Min 8 characters',
-}
+const loading = ref(false)
+const errorMessage = ref('')
 
-function handleLogin()
-{
-    const data = {
-        email: email.value,
-        password: password.value,
-    }
-    login(data)
-    router.push('/homepage');then(() => {
-        router.go (0)
-    })
+async function handleLogin() {
+  errorMessage.value = ''
+  loading.value = true
+  try {
+    await login({ phone: phone.value, password: password.value })
+    await router.push('/homepage')
+  } catch (error) {
+    errorMessage.value = error.message
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 
@@ -36,13 +34,16 @@ function handleLogin()
                     <v-img src="/logo.png" height="100" width="200" class="mt-4"></v-img>
                     <v-card-title class="ma-5"> Login</v-card-title>
                     <v-divider></v-divider>
-                    <v-form class="ma-8">
+                    <v-form class="ma-8" @submit.prevent="handleLogin">
+                        <v-alert v-if="errorMessage" type="error" variant="tonal" class="mb-4">
+                            {{ errorMessage }}
+                        </v-alert>
                         <v-row>
                             <v-col md="4">
                                 <div class="text-right">Phone</div>
                             </v-col>
                             <v-col md="6">
-                                <v-text-field v-model="email" variant="outlined"></v-text-field>
+                                <v-text-field v-model="phone" type="tel" autocomplete="tel" variant="outlined" required></v-text-field>
                             </v-col>
                         </v-row>
                         
@@ -54,16 +55,17 @@ function handleLogin()
                                 <v-text-field 
                                 v-model="password"
                                 :append-inner-icon="showPassword ? 'mdi-eye' : 'mdi-eye-off'"
-                                :rules="[rules.required, rules.min]"
                                 :type="showPassword ? 'text' : 'password'"
+                                autocomplete="current-password"
                                 variant="outlined"
-                                @click:append="showPassword = !showPassword"
+                                @click:append-inner="showPassword = !showPassword"
+                                required
                             ></v-text-field>
                             </v-col>
                         </v-row>
                         <v-row>
                             <v-col>
-                                <v-btn @click="handleLogin()" >Login</v-btn>
+                                <v-btn type="submit" :loading="loading">Login</v-btn>
                             </v-col>
                              </v-row>
                         <v-row>

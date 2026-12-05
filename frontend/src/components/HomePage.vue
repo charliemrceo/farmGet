@@ -5,6 +5,7 @@ import { get, post } from '@/services/api'
 
 const farmers = ref([])
 const loading = ref(false)
+const expandedFarmers = ref(new Set())
 
 /* ---------- Crop look-and-feel ---------- */
 const cropStyles = {
@@ -29,6 +30,18 @@ const results = computed(() => {
     .filter((f) => !crop || f.crop.toLowerCase().includes(crop) || f.variety.toLowerCase().includes(crop))
     .filter((f) => !area || f.location.toLowerCase().includes(area))
 })
+
+const isFarmerExpanded = (id) => expandedFarmers.value.has(id)
+
+const toggleFarmer = (id) => {
+  const expanded = new Set(expandedFarmers.value)
+  if (expanded.has(id)) {
+    expanded.delete(id)
+  } else {
+    expanded.add(id)
+  }
+  expandedFarmers.value = expanded
+}
 
 /* ---------- Add a farmer ---------- */
 const dialog = ref(false)
@@ -178,7 +191,12 @@ const initials = (name) => name.split(' ').map((p) => p[0]).slice(0, 2).join('')
         <v-progress-linear v-if="loading" indeterminate color="#1F5D3A" class="mb-5" />
         <v-row v-else-if="results.length">
           <v-col v-for="f in results" :key="f.id" cols="12" sm="6" lg="4">
-            <v-card class="farmer-card" rounded="lg" variant="outlined">
+            <v-card
+              class="farmer-card"
+              rounded="lg"
+              variant="outlined"
+              @click="toggleFarmer(f.id)"
+            >
               <div class="crop-band" :style="{ background: styleFor(f.crop).color }">
                 <v-icon :icon="styleFor(f.crop).icon" size="22" color="white" />
                 <span class="ml-2">{{ f.crop }}</span>
@@ -192,6 +210,7 @@ const initials = (name) => name.split(' ').map((p) => p[0]).slice(0, 2).join('')
                   </v-avatar>
                 </template>
                 <v-card-title class="farmer-name">{{ f.name }}</v-card-title>
+                <v-card-subtitle class="text-large-emphasis">{{ f.phone }}</v-card-subtitle>
                 <v-card-subtitle>
                   <v-icon icon="mdi-map-marker" size="15" /> {{ f.location }}
                 </v-card-subtitle>
@@ -211,8 +230,51 @@ const initials = (name) => name.split(' ').map((p) => p[0]).slice(0, 2).join('')
                 </dl>
               </v-card-text>
 
-              <v-card-actions class="px-4 pb-4">
+              <v-expand-transition>
+                <v-card-text v-if="isFarmerExpanded(f.id)" class="pt-0">
+                  <v-divider class="mb-4" />
+                  <h3 class="text-subtitle-1 font-weight-bold mb-2">Farmer details</h3>
+                  <dl class="ledger">
+                    <div>
+                      <dt><v-icon icon="mdi-phone-outline" size="16" /> Phone</dt>
+                      <dd>{{ f.phone || 'Not provided' }}</dd>
+                    </div>
+                    <div>
+                      <dt><v-icon icon="mdi-map-marker-outline" size="16" /> Location</dt>
+                      <dd>{{ f.location || 'Not provided' }}</dd>
+                    </div>
+                    <div>
+                      <dt><v-icon icon="mdi-tag-outline" size="16" /> Variety</dt>
+                      <dd>{{ f.variety || 'Not provided' }}</dd>
+                    </div>
+                    <div>
+                      <dt><v-icon icon="mdi-account-badge-outline" size="16" /> Role</dt>
+                      <dd>{{ f.role?.name || 'Farmer' }}</dd>
+                    </div>
+                    <div v-if="f.role?.description">
+                      <dt><v-icon icon="mdi-information-outline" size="16" /> About role</dt>
+                      <dd>{{ f.role.description }}</dd>
+                    </div>
+                    
+                    <div v-if="f.role_id != null">
+                      <dt><v-icon icon="mdi-identifier" size="16" /> Role ID</dt>
+                      <dd>{{ f.role_id }}</dd>
+                    </div>
+                  </dl>
+                </v-card-text>
+              </v-expand-transition>
 
+              <v-card-actions class="px-4 pb-4">
+                <v-btn
+                  block
+                  color="#1F5D3A"
+                  variant="tonal"
+                  :append-icon="isFarmerExpanded(f.id) ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+                  :aria-expanded="isFarmerExpanded(f.id)"
+                  @click.stop="toggleFarmer(f.id)"
+                >
+                  {{ isFarmerExpanded(f.id) ? 'Hide farmer' : 'View farmer' }}
+                </v-btn>
               </v-card-actions>
             </v-card>
           </v-col>

@@ -8,6 +8,7 @@ const loading = ref(false)
 const saving = ref(false)
 const errorMessage = ref('')
 const produces = ref([])
+const expandedProduces = ref(new Set())
 
 const emptyProduce = () => ({
   name: '',
@@ -18,6 +19,18 @@ const emptyProduce = () => ({
   price_per_unit: '',
 })
 const newProduce = ref(emptyProduce())
+
+const isProduceExpanded = (id) => expandedProduces.value.has(id)
+
+function toggleProduce(id) {
+  const expanded = new Set(expandedProduces.value)
+  if (expanded.has(id)) {
+    expanded.delete(id)
+  } else {
+    expanded.add(id)
+  }
+  expandedProduces.value = expanded
+}
 
 const filteredProduces = computed(() => {
   const query = search.value.trim().toLowerCase()
@@ -105,7 +118,13 @@ async function addProduce() {
 
     <v-row v-else-if="filteredProduces.length">
       <v-col v-for="item in filteredProduces" :key="item.id" cols="12" sm="6" lg="4">
-        <v-card height="100%" rounded="xl" variant="outlined">
+        <v-card
+          height="100%"
+          rounded="xl"
+          variant="outlined"
+          class="produce-card"
+          @click="toggleProduce(item.id)"
+        >
           <v-card-item>
             <template #prepend>
               <v-avatar color="green-lighten-5">
@@ -121,13 +140,61 @@ async function addProduce() {
           <v-card-text>
             <div class="d-flex justify-space-between py-2">
               <span class="text-medium-emphasis">Available quantity</span>
-              <strong>{{ item.quantity }} {{ item.unit }}</strong>
+              <strong class="produce-value">{{ item.quantity }} {{ item.unit }}</strong>
             </div>
             <div class="d-flex justify-space-between py-2">
               <span class="text-medium-emphasis">Price per unit</span>
-              <strong>{{ item.price_per_unit }} / {{ item.unit }}</strong>
+              <strong class="produce-value">{{ item.price_per_unit }} / {{ item.unit }}</strong>
             </div>
           </v-card-text>
+
+          <v-expand-transition>
+            <v-card-text v-if="isProduceExpanded(item.id)" class="produce-details">
+              <v-divider class="mb-4" />
+              <h3 class="text-h6 font-weight-bold mb-3">Produce details</h3>
+              <div class="detail-row">
+                <span>Produce name</span>
+                <strong>{{ item.name || 'Not provided' }}</strong>
+              </div>
+              <div class="detail-row">
+                <span>Crop</span>
+                <strong>{{ item.crop || 'Not provided' }}</strong>
+              </div>
+              <div class="detail-row">
+                <span>Variety</span>
+                <strong>{{ item.variety || 'Not provided' }}</strong>
+              </div>
+              <div class="detail-row">
+                <span>Quantity available</span>
+                <strong>{{ item.quantity }} {{ item.unit }}</strong>
+              </div>
+              <div class="detail-row">
+                <span>Price per unit</span>
+                <strong>{{ item.price_per_unit }} / {{ item.unit }}</strong>
+              </div>
+              <div v-if="item.id != null" class="detail-row">
+                <span>Produce ID</span>
+                <strong>{{ item.id }}</strong>
+              </div>
+              <div v-if="item.farmer?.name || item.farmer_name" class="detail-row">
+                <span>Farmer</span>
+                <strong>{{ item.farmer?.name || item.farmer_name }}</strong>
+              </div>
+            </v-card-text>
+          </v-expand-transition>
+
+          <v-card-actions class="px-4 pb-4">
+            <v-btn
+              block
+              color="green-darken-2"
+              variant="tonal"
+              :append-icon="isProduceExpanded(item.id) ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+              :aria-expanded="isProduceExpanded(item.id)"
+              @click.stop="toggleProduce(item.id)"
+            >
+              {{ isProduceExpanded(item.id) ? 'Hide details' : 'View details' }}
+            </v-btn>
+          </v-card-actions>
         </v-card>
       </v-col>
     </v-row>
@@ -178,3 +245,46 @@ async function addProduce() {
     </v-dialog>
   </v-container>
 </template>
+
+<style scoped>
+.produce-card {
+  cursor: pointer;
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.produce-card:hover {
+  box-shadow: 0 8px 24px rgba(27, 94, 32, 0.16);
+  transform: translateY(-2px);
+}
+
+.produce-value,
+.detail-row strong {
+  color: #174b24;
+  font-weight: 800;
+}
+
+.produce-details {
+  background: #f1f8f1;
+  border-top: 1px solid #d5e8d5;
+}
+
+.detail-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid #d5e8d5;
+}
+
+.detail-row:last-child {
+  border-bottom: 0;
+}
+
+.detail-row span {
+  font-weight: 600;
+}
+
+.detail-row strong {
+  text-align: right;
+}
+</style>
